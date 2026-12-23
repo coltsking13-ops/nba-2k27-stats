@@ -81388,6 +81388,7 @@
             "gradeSource": "2k-screenshot",
             "slot": 1,
             "ai": false,
+            "excludeRecord": true,
             "pts": 21,
             "reb": 6,
             "ast": 6,
@@ -81520,7 +81521,7 @@
           "fta": 4
         }
       ],
-      "note": "December 22 upload (Day 41). Double overtime with 1.6s remaining; factor kept at 1.",
+      "note": "December 22 upload (Day 41). Double overtime with 1.6s remaining; factor kept at 1. Ethan's loss is withheld from his W-L record; all other stats (including net rating) are kept.",
       "dataQualityNote": "2K 2OT box-score desync: Team 1 player rows sum to 71 PTS / 42 REB / 31 AST / 6 STL / 12 BLK / 4 PF / 19 TO / 31-77 FG / 5-25 3P vs. recordedTotals 75 PTS / 47 REB / 24 AST / 11 STL / 11 BLK / 10 PF / 15 TO / 32-79 FG / 8-30 3P; Team 2 player PF sums to 6 vs. recordedTotals 5."
     },
     {
