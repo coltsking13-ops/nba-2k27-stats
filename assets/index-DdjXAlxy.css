@@ -45,3 +45,19 @@
 .pwr-rk3{background:rgba(255,206,85,.12);color:var(--text);font-weight:700}
 .pwr-rk6{background:rgba(67,200,250,.09);color:var(--text-2);font-weight:600}
 .pwr-rk-none{color:var(--muted);opacity:.55}
+
+/* Best peak by position cards */
+.peak-pos-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:10px 0 12px}
+@media (max-width:820px){.peak-pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.peak-pos-card{display:flex;flex-direction:column;gap:6px;padding:9px 10px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
+.peak-pos-card:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.peak-pos-card.active{border-color:var(--gold);background:rgba(255,206,85,.1)}
+.peak-pos-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.peak-pos-tag{font-family:var(--mono);font-size:.7rem;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--surface-2);color:var(--text-2)}
+.peak-pos-card.active .peak-pos-tag{background:var(--gold);color:var(--blue-ink)}
+.peak-pos-val{font-family:var(--mono);font-size:.86rem;font-weight:800;color:var(--gold)}
+.peak-pos-body{display:flex;align-items:center;gap:8px;min-width:0}
+.peak-pos-meta{display:flex;flex-direction:column;min-width:0}
+.peak-pos-meta strong{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peak-pos-meta small{font-family:var(--mono);font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peak-pos-empty{font-size:.74rem;color:var(--muted)}
