@@ -128,6 +128,33 @@ function __pwZ(arr){
   return arr.map(x=>sd>1e-9?(x-m)/sd:0);
 }
 
+function __pwSolveRidge(A,b){
+  const n=b.length;
+  const M=A.map((row,i)=>[...row,b[i]]);
+  for(let i=0;i<n;i++){
+    let piv=i;
+    for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[piv][i]))piv=r;
+    if(piv!==i){const t=M[i];M[i]=M[piv];M[piv]=t;}
+    const diag=M[i][i];
+    if(Math.abs(diag)<1e-12)continue;
+    for(let c=i;c<=n;c++)M[i][c]/=diag;
+    for(let r=0;r<n;r++){
+      if(r===i)continue;
+      const f=M[r][i];
+      if(!f)continue;
+      for(let c=i;c<=n;c++)M[r][c]-=f*M[i][c];
+    }
+  }
+  return M.map(row=>row[n]);
+}
+
+function __pwTeamPoss(team){
+  if(!team||team.length!==5)return null;
+  if(team.some(p=>!["fga","fgm","fta","tov"].every(k=>Number.isFinite(p[k]))))return null;
+  const raw=team.reduce((s,p)=>s+p.fga+.44*p.fta+p.tov-.25*Math.max(0,p.fga-p.fgm),0);
+  return Math.max(20,raw);
+}
+
 function __pwComputeRankings(rawGames){
   const games=rawGames.map(g=>({...g,teams:g.teams.map(t=>t.map(p=>({...p,name:Ut(p.name)})))}));
   if(!games.length)return{snapshots:[],history:[],latestKey:null};
@@ -139,112 +166,170 @@ function __pwComputeRankings(rawGames){
   if(maxDay>6&&(maxDay-6)%3!==0){
     snaps.push({key:"day-"+maxDay,label:"Day "+maxDay+" (Latest)",short:"D"+maxDay,day:maxDay,isBGOnly:!1,isLatest:!0,games:games.filter(g=>g.id<xt||g.day<=maxDay)});
   }
-  const wm=(rs,fn,dec)=>{
+  const keyOf=p=>p.ai?"__AI_SLOT_"+p.slot:Ut(p.name);
+  const wm=(rs,fn)=>{
     let s=0,w=0;
-    for(const r of rs){const v=fn(r);if(!Number.isFinite(v))continue;const wt=dec?r._wDec:1;s+=v*wt;w+=wt;}
-    return w>0?s/w:null;
-  };
-  const b75=(rs,fn)=>{
-    const eq=wm(rs,fn,!1),dc=wm(rs,fn,!0);
-    return eq==null?dc:dc==null?eq:.75*eq+.25*dc;
-  };
-  const wTS=(rs,dec)=>{
-    let pts=0,tsa=0;
-    for(const r of rs){
-      if(!Number.isFinite(r.pts)||!Number.isFinite(r.fga)||!Number.isFinite(r.fta))continue;
-      const wt=dec?r._wDec:1;pts+=r.pts*wt;tsa+=(r.fga+.44*r.fta)*wt;
-    }
-    return tsa>0?100*pts/(2*tsa):null;
-  };
-  const wReb=(rs,dec,ctx)=>{
-    let tr=0,tot=0;
-    for(const r of rs){
-      const gr=ctx.getGameReb(r.game,r.side);
-      if(!gr)continue;
-      const wt=dec?r._wDec:1;tr+=gr.teamReb*wt;tot+=gr.totalReb*wt;
-    }
-    return tot>0?100*tr/tot:50;
-  };
-  const wWin=(rs,dec)=>{
-    const wr=rs.filter(r=>typeof r.win=="boolean");
-    if(!wr.length)return null;
-    let s=0,w=0;
-    for(const r of wr){const wt=dec?r._wDec:1;s+=(r.win?100:0)*wt;w+=wt;}
+    for(const r of rs){const v=fn(r);if(!Number.isFinite(v))continue;s+=v*r._wRec;w+=r._wRec;}
     return w>0?s/w:null;
   };
   const bEra=(isBG,bg,pg,fn)=>{
     if(isBG||!pg.length)return fn(bg);
     if(!bg.length)return fn(pg);
     const pv=fn(pg),bv=fn(bg);
-    return pv==null?bv:bv==null?pv:.9*pv+.1*bv;
+    return pv==null?bv:bv==null?pv:.85*pv+.15*bv;
   };
-  const bestPeak=(rows,w,ctx)=>{
-    if(!rows.length)return null;
-    if(rows.length<w)return __pwWindowPeakScore(rows,ctx,null);
+  const bestRoll=(rs,w)=>{
+    if(!rs.length)return null;
+    if(rs.length<w)return rs.reduce((a,b)=>a+b.val2k,0)/rs.length;
     let best=-1/0;
-    for(let i=0;i<=rows.length-w;i++){
-      const v=__pwWindowPeakScore(rows.slice(i,i+w),ctx,null);
-      if(Number.isFinite(v)&&v>best)best=v;
+    for(let i=0;i<=rs.length-w;i++){
+      let s=0;for(let j=i;j<i+w;j++)s+=rs[j].val2k;
+      const avg=s/w;if(avg>best)best=avg;
     }
     return best===-1/0?null:best;
   };
   let prevRankMap=null;
   const computed=snaps.map((snap,snapIdx)=>{
-    const normGames=Qn(snap.games,"24",null,snap.games,!1);
-    const ctx=__pwBuildPeakCtx(normGames,null,null);
-    const idxFromEnd=new Map(normGames.map((g,i)=>[g.id,normGames.length-1-i]));
-    const minGP=snap.games.length>=120?20:Math.max(8,Math.min(20,Math.round(snap.games.length*20/120)));
-    const byPlayer=new Map();
-    for(const g of normGames){
-      const wd=Math.pow(.5,(idxFromEnd.get(g.id)||0)/35);
-      for(const t of g.teams){
-        for(const p of t){
-          if(p.ai||p.excludeAnalytics)continue;
-          const name=Ut(p.name);
-          if(!byPlayer.has(name))byPlayer.set(name,[]);
-          byPlayer.get(name).push({...p,name,_gs:An(p),_wDec:wd});
+    const N=snap.games.length;
+    const minGP=N>=120?20:Math.max(5,Math.floor(N*.18));
+    // 1. Per-snapshot 5v5 ridge-regularized Game RAPM (lambda = 2200 possessions)
+    const rapmRows=[],keySet=new Set();
+    for(let idx=0;idx<N;idx++){
+      const g=snap.games[idx];
+      if(!g.teams||g.teams.length!==2||!g.score||!g.score.every(Number.isFinite))continue;
+      const p0=__pwTeamPoss(g.teams[0]),p1=__pwTeamPoss(g.teams[1]);
+      if(p0==null||p1==null)continue;
+      const avgPoss=(p0+p1)/2;
+      const marginPer100=100*(g.score[0]-g.score[1])/avgPoss;
+      const wEra=snap.isBGOnly?1:(g.id>=xt?1:.2);
+      const wRec=.8+.2*Math.pow(.5,(N-1-idx)/45);
+      const w=avgPoss*wEra*wRec;
+      const k0=g.teams[0].map(keyOf),k1=g.teams[1].map(keyOf);
+      for(const k of k0)keySet.add(k);
+      for(const k of k1)keySet.add(k);
+      rapmRows.push({w,y:marginPer100,k0,k1});
+    }
+    const keys=[...keySet],kIdx=new Map(keys.map((k,i)=>[k,i])),P=keys.length;
+    const A=Array.from({length:P},(_,i)=>{const row=new Float64Array(P);row[i]=2200;return row;});
+    const b=new Float64Array(P);
+    for(const r of rapmRows){
+      const entries=[];
+      for(const k of r.k0)entries.push([kIdx.get(k),1]);
+      for(const k of r.k1)entries.push([kIdx.get(k),-1]);
+      for(let i=0;i<entries.length;i++){
+        const[ii,si]=entries[i];
+        b[ii]+=r.w*si*r.y;
+        for(let j=0;j<entries.length;j++){
+          const[jj,sj]=entries[j];
+          A[ii][jj]+=r.w*si*sj;
         }
       }
     }
+    const beta=P?__pwSolveRidge(A,b):[];
+    const rapmMap=new Map(keys.map((k,i)=>[k,beta[i]||0]));
+
+    // 2. Direct factor-scaled league TS baseline (matching True Impact model)
+    const scaleOf=g=>!g.noProjection&&Number.isFinite(g.factor)&&g.factor>0?g.factor:1;
+    let lgPts=0,lgTsa=0;
+    for(const g of snap.games){
+      const f=scaleOf(g);
+      for(const t of g.teams){
+        for(const p of t){
+          if(p.excludeAnalytics)continue;
+          if(Number.isFinite(p.pts)&&Number.isFinite(p.fga)&&Number.isFinite(p.fta)){
+            lgPts+=p.pts*f;lgTsa+=(p.fga+.44*p.fta)*f;
+          }
+        }
+      }
+    }
+    const lgTS=lgTsa>0?lgPts/(2*lgTsa):.59;
+
+    // 3. Per-player appearances with recency weighting & RAPM context
+    const byPlayer=new Map();
+    for(let idx=0;idx<N;idx++){
+      const g=snap.games[idx];
+      const f=scaleOf(g);
+      const wRec=.8+.2*Math.pow(.5,(N-1-idx)/45);
+      const rebs=g.teams.map((t,s)=>{
+        const rt=g.recordedTotals&&g.recordedTotals[s];
+        if(rt&&Number.isFinite(rt.reb))return rt.reb;
+        return t.length===5&&t.every(p=>Number.isFinite(p.reb))?t.reduce((a,c)=>a+c.reb,0):null;
+      });
+      const totReb=rebs.every(Number.isFinite)?rebs[0]+rebs[1]:0;
+      for(let s=0;s<2;s++){
+        const t=g.teams[s],opp=g.teams[1-s];
+        const rebPct=totReb>0&&Number.isFinite(rebs[s])?100*rebs[s]/totReb:50;
+        const net=(g.score[s]-g.score[1-s])*f;
+        const oppRapm=opp.reduce((a,p)=>a+(rapmMap.get(keyOf(p))||0),0);
+        const tRapmSum=t.reduce((a,p)=>a+(rapmMap.get(keyOf(p))||0),0);
+        for(const p of t){
+          if(p.ai||p.excludeAnalytics)continue;
+          const myRapm=rapmMap.get(keyOf(p))||0;
+          const tmRapm=tRapmSum-myRapm;
+          const pts=(Number.isFinite(p.pts)?p.pts:0)*f;
+          const reb=(Number.isFinite(p.reb)?p.reb:0)*f;
+          const ast=(Number.isFinite(p.ast)?p.ast:0)*f;
+          const stl=(Number.isFinite(p.stl)?p.stl:0)*f;
+          const blk=(Number.isFinite(p.blk)?p.blk:0)*f;
+          const pf=(Number.isFinite(p.fouls)?p.fouls:0)*f;
+          const tov=(Number.isFinite(p.tov)?p.tov:0)*f;
+          const fga=(Number.isFinite(p.fga)?p.fga:0)*f;
+          const fta=(Number.isFinite(p.fta)?p.fta:0)*f;
+          const tsa=fga+.44*fta;
+          const tsAdded=pts-2*tsa*lgTS;
+          const creation=ast-1.5*tov;
+          const defGlass=1.35*stl+1.15*blk+.35*reb+.45*(rebPct-50)-.35*pf;
+          const adjNet=net-.55*tmRapm+.45*oppRapm;
+          const val2k=.55*pts+1.35*tsAdded+.85*ast-1.35*tov+1.25*stl+1.05*blk+.45*reb+.25*(rebPct-50)+.22*adjNet;
+          const win=g.excludeRecord||p.excludeRecord?null:(g.score[s]>g.score[1-s]?100:0);
+          const name=Ut(p.name);
+          if(!byPlayer.has(name))byPlayer.set(name,[]);
+          byPlayer.get(name).push({game:g.id,pos:Te[(p.slot||1)-1],_wRec:wRec,pts,tsa,tsAdded,creation,defGlass,adjNet,win,val2k});
+        }
+      }
+    }
+
     const rows=[];
     for(const[name,all]of byPlayer){
       if(all.length<minGP)continue;
-      const bg=all.filter(r=>r.game<xt);
-      const pg=all.filter(r=>r.game>=xt);
-      const gs=bEra(snap.isBGOnly,bg,pg,rs=>b75(rs,r=>r._gs));
-      const ts=bEra(snap.isBGOnly,bg,pg,rs=>{const a=wTS(rs,!1),b=wTS(rs,!0);return a==null?b:b==null?a:.75*a+.25*b;});
-      const stocks=bEra(snap.isBGOnly,bg,pg,rs=>b75(rs,r=>Number.isFinite(r.stl)&&Number.isFinite(r.blk)?r.stl+r.blk:null));
-      const rebPct=bEra(snap.isBGOnly,bg,pg,rs=>.75*wReb(rs,!1,ctx)+.25*wReb(rs,!0,ctx));
-      const adjNet=bEra(snap.isBGOnly,bg,pg,rs=>b75(rs,r=>{if(!Number.isFinite(r.net))return null;const hd=ctx.getHelpDiff(r)||0,od=ctx.getOppDiff(r)||0,wl=.65+.55*Math.max(-1,Math.min(1,r.net/15));return r.net+wl*(-hd)*8+.4*od;}));
-      const impactPeak=bEra(snap.isBGOnly,bg,pg,rs=>b75(rs,r=>__pwWindowPeakScore([r],ctx,null)));
-      const winPct=bEra(snap.isBGOnly,bg,pg,rs=>{const a=wWin(rs,!1),b=wWin(rs,!0);return a==null?b:b==null?a:.75*a+.25*b;});
-      const peak5=bestPeak(all,5,ctx);
-      const peak10=bestPeak(all,10,ctx);
-      if([gs,ts,stocks,rebPct,adjNet,impactPeak,winPct,peak5,peak10].some(v=>!Number.isFinite(v)))continue;
-      const posCounts=Te.map(pos=>all.filter(r=>r.position===pos).length);
+      const bg=all.filter(r=>r.game<xt),pg=all.filter(r=>r.game>=xt);
+      const pts=bEra(snap.isBGOnly,bg,pg,rs=>wm(rs,r=>r.pts));
+      const tsAdded=bEra(snap.isBGOnly,bg,pg,rs=>wm(rs,r=>r.tsAdded));
+      const creation=bEra(snap.isBGOnly,bg,pg,rs=>wm(rs,r=>r.creation));
+      const defGlass=bEra(snap.isBGOnly,bg,pg,rs=>wm(rs,r=>r.defGlass));
+      const adjNet=bEra(snap.isBGOnly,bg,pg,rs=>wm(rs,r=>r.adjNet));
+      const winPct=bEra(snap.isBGOnly,bg,pg,rs=>wm(rs.filter(r=>r.win!=null),r=>r.win));
+      const ts=bEra(snap.isBGOnly,bg,pg,rs=>{
+        let sp=0,st=0;for(const r of rs){sp+=r.pts*r._wRec;st+=r.tsa*r._wRec;}
+        return st>0?100*sp/(2*st):null;
+      });
+      const rapm=rapmMap.get(name)||0;
+      const prime=.5*bestRoll(all,10)+.5*bestRoll(all,20);
+      const dur=all.length/(all.length+35);
+      if([pts,tsAdded,creation,defGlass,adjNet,winPct,ts,prime,dur].some(v=>!Number.isFinite(v)))continue;
+      const posCounts=Te.map(pos=>all.filter(r=>r.pos===pos).length);
       const position=Te[posCounts.indexOf(Math.max(...posCounts))];
-      const recGames=all.filter(r=>typeof r.win=="boolean");
-      const wins=recGames.filter(r=>r.win).length;
-      const losses=recGames.length-wins;
-      rows.push({name,position,gp:all.length,wins,losses,gs,ts,stocks,rebPct,adjNet,impactPeak,winPct,peak5,peak10});
+      const recG=all.filter(r=>r.win!=null);
+      const wins=recG.filter(r=>r.win===100).length;
+      rows.push({name,position,gp:all.length,wins,losses:recG.length-wins,pts,tsAdded,creation,defGlass,rapm,adjNet,winPct,ts,prime,dur});
     }
-    const zGs=__pwZ(rows.map(r=>r.gs));
-    const zTs=__pwZ(rows.map(r=>r.ts));
-    const zStk=__pwZ(rows.map(r=>r.stocks));
-    const zReb=__pwZ(rows.map(r=>r.rebPct));
+
+    const zPts=__pwZ(rows.map(r=>r.pts));
+    const zTsA=__pwZ(rows.map(r=>r.tsAdded));
+    const zCr=__pwZ(rows.map(r=>r.creation));
+    const zDG=__pwZ(rows.map(r=>r.defGlass));
+    const zRapm=__pwZ(rows.map(r=>r.rapm));
     const zNet=__pwZ(rows.map(r=>r.adjNet));
     const zWin=__pwZ(rows.map(r=>r.winPct));
-    const zP5=__pwZ(rows.map(r=>r.peak5));
-    const zP10=__pwZ(rows.map(r=>r.peak10));
-    const boxZ=__pwZ(rows.map((_,i)=>.7*zGs[i]+.15*zTs[i]+.08*zStk[i]+.07*zReb[i]));
-    const zImpPeak=__pwZ(rows.map(r=>r.impactPeak));
-    const impZ=__pwZ(rows.map((_,i)=>zImpPeak[i]));
-    const pkZ=__pwZ(rows.map((_,i)=>.55*zP5[i]+.45*zP10[i]));
-    const compZ=__pwZ(rows.map((_,i)=>.42*boxZ[i]+.36*impZ[i]+.22*pkZ[i]));
+    const prodZ=__pwZ(rows.map((_,i)=>.25*zPts[i]+.28*zTsA[i]+.17*zCr[i]+.3*zDG[i]));
+    const impZ=__pwZ(rows.map((_,i)=>.5*zRapm[i]+.35*zNet[i]+.15*zWin[i]));
+    const primeZ=__pwZ(rows.map(r=>r.prime));
+    const durZ=__pwZ(rows.map(r=>r.dur));
+    const compZ=__pwZ(rows.map((_,i)=>.4*prodZ[i]+.35*impZ[i]+.15*primeZ[i]+.1*durZ[i]));
     rows.forEach((r,i)=>{
-      r.box=75+10*boxZ[i];
+      r.prod=75+10*prodZ[i];
       r.impact=75+10*impZ[i];
-      r.peak=75+10*pkZ[i];
+      r.primeScore=75+10*primeZ[i];
       r.score=75+10*compZ[i];
     });
     rows.sort((a,b)=>b.score-a.score);
@@ -255,7 +340,7 @@ function __pwComputeRankings(rawGames){
       r.isNew=snapIdx>0&&r.prevRank==null;
     });
     prevRankMap=new Map(rows.map(r=>[r.name,r.rank]));
-    return{key:snap.key,label:snap.label,short:snap.short,day:snap.day,isBGOnly:snap.isBGOnly,isLatest:snap.isLatest,gameCount:snap.games.length,minGP,lgTS:ctx.lgTS,rows};
+    return{key:snap.key,label:snap.label,short:snap.short,day:snap.day,isBGOnly:snap.isBGOnly,isLatest:snap.isLatest,gameCount:N,minGP,lgTS:100*lgTS,rows};
   });
   const latestKey=computed[computed.length-1].key;
   const allNames=new Set();
@@ -291,20 +376,18 @@ function __pwRankingsView(){
   const riser=[...snap.rows].filter(r=>r.delta!=null&&r.delta>0).sort((u,v)=>v.delta-u.delta||u.rank-v.rank)[0];
   const histRows=histMode==="current"?data.history.filter(h=>h.inLatest):data.history;
   const cols=[
-    ["rank","#","Rank"],
+    ["rank","Rank","Rank"],
     ["delta","Δ","Movement vs. previous 3-day snapshot"],
     ["name","Player","Player"],
+    ["score","Score","Composite True Impact Power Rating (75 + 10·z)"],
+    ["prod","Prod","Two-Way Production & Efficiency (40% weight, 75 + 10·z)"],
+    ["impact","Impact","True On-Court Impact (35% weight, 75 + 10·z)"],
+    ["primeScore","Prime","Sustained Prime 10g/20g 2K Value (15% weight, 75 + 10·z)"],
     ["gp","GP","Games played in snapshot"],
-    ["score","PWR","Composite Power Rating (75 + 10·z)"],
-    ["box","Box","Box component (42% weight, 75 + 10·z)"],
-    ["impact","Imp","Impact component — copies Peak Score criteria (36% weight, 75 + 10·z)"],
-    ["peak","Peak","Sustained Peak component (22% weight, 75 + 10·z)"],
-    ["gs","GS","Era/decay-weighted Adjusted GameScore"],
-    ["ts","TS%","Era/decay-weighted True Shooting %"],
-    ["adjNet","aNET","Help- & opponent-adjusted Net Rating"],
-    ["winPct","Win%","Era/decay-weighted Win %"],
-    ["peak5","5g Pk","Best 5-game composite Peak Score"],
-    ["peak10","10g Pk","Best 10-game composite Peak Score"]
+    ["rapm","RAPM","Ridge-regularized 5v5 Game RAPM (λ = 2,200 poss)"],
+    ["ts","TS%","Era/recency-weighted True Shooting %"],
+    ["adjNet","Adj Net","RAPM teammate- & opponent-adjusted Net Rating"],
+    ["winPct","Win%","Era/recency-weighted Win %"]
   ];
   const renderMove=r=>{
     if(snapIdx===0)return a.jsx("span",{className:"pwr-move pwr-flat",children:"—"});
@@ -328,7 +411,7 @@ function __pwRankingsView(){
     },s.key))}),
     a.jsxs($s,{children:[
       a.jsx(ne,{label:"Snapshot",value:snap.short+(snap.isLatest?" · Latest":""),detail:snap.gameCount+" games · min "+snap.minGP+" GP"}),
-      a.jsx(ne,{label:"#1 Power",value:top?top.name:"—",detail:top?top.score.toFixed(1)+" PWR · "+top.position+" · "+top.gp+" GP":"",tone:"pos"}),
+      a.jsx(ne,{label:"#1 Power",value:top?top.name:"—",detail:top?top.score.toFixed(1)+" · "+top.position+" · "+top.gp+" GP":"",tone:"pos"}),
       a.jsx(ne,{label:"Biggest Riser",value:riser?riser.name:"—",detail:riser?"▲ "+riser.delta+" (to #"+riser.rank+")":snapIdx===0?"First snapshot":"No risers"}),
       a.jsx(ne,{label:"Qualified",value:snap.rows.length,detail:"Lg TS "+snap.lgTS.toFixed(1)+"%"})
     ]}),
@@ -338,17 +421,15 @@ function __pwRankingsView(){
         a.jsx("td",{className:"pwr-rank",children:a.jsx("span",{className:"pwr-rk-badge rk-"+(r.rank<=3?r.rank:"x"),children:r.rank})}),
         a.jsx("td",{children:renderMove(r)}),
         a.jsx("td",{className:"pwr-left pwr-sticky",children:a.jsxs("button",{type:"button",className:"pwr-player-btn",onClick:()=>t(r.name),children:[a.jsx(Pg,{name:r.name}),a.jsx("span",{className:"pwr-pname",children:r.name}),a.jsx("span",{className:"pwr-pos",children:r.position})]})}),
-        a.jsx("td",{className:"pwr-num pwr-muted",children:r.gp}),
         a.jsx("td",{className:"pwr-num pwr-pwr",children:r.score.toFixed(1)}),
-        a.jsx("td",{className:"pwr-num",children:r.box.toFixed(1)}),
+        a.jsx("td",{className:"pwr-num",children:r.prod.toFixed(1)}),
         a.jsx("td",{className:"pwr-num",children:r.impact.toFixed(1)}),
-        a.jsx("td",{className:"pwr-num",children:r.peak.toFixed(1)}),
-        a.jsx("td",{className:"pwr-num",children:r.gs.toFixed(1)}),
+        a.jsx("td",{className:"pwr-num",children:r.primeScore.toFixed(1)}),
+        a.jsx("td",{className:"pwr-num pwr-muted",children:r.gp}),
+        a.jsx("td",{className:"pwr-num "+(r.rapm>=0?"pwr-pos-txt":"pwr-neg-txt"),children:(r.rapm>0?"+":"")+r.rapm.toFixed(2)}),
         a.jsx("td",{className:"pwr-num",children:r.ts.toFixed(1)+"%"}),
         a.jsx("td",{className:"pwr-num "+(r.adjNet>=0?"pwr-pos-txt":"pwr-neg-txt"),children:(r.adjNet>0?"+":"")+r.adjNet.toFixed(1)}),
-        a.jsx("td",{className:"pwr-num",children:r.winPct.toFixed(1)+"%"}),
-        a.jsx("td",{className:"pwr-num",children:r.peak5.toFixed(1)}),
-        a.jsx("td",{className:"pwr-num",children:r.peak10.toFixed(1)})
+        a.jsx("td",{className:"pwr-num",children:r.winPct.toFixed(1)+"%"})
       ]},r.name))})
     ]})})}),
     a.jsx(Ve,{title:"Rank History since BG Final",children:a.jsx("div",{className:"pwr-table-scroll",children:a.jsxs("table",{className:"pwr-matrix",children:[
@@ -365,7 +446,7 @@ function __pwRankingsView(){
         })
       ]},h.name))})
     ]})})}),
-    a.jsx(Pt,{title:"How 3-Day Power Rankings work",children:a.jsx(X,{children:"Snapshots auto-generate every 3 days starting from BG Final (Day 6, G1–G86), then Day 9, 12, 15, ... through the latest day in games.json (shown as Latest). Uses consolidated player aliases (Io), minimum 20 GP once a snapshot reaches 120+ games (scaled down cleanly in earlier snapshots), 90% Post-Goat / 10% BG era weighting, and a 75/25 recency blend (35-game half-life). Each player is scored via peer z-scores: 42% Box (70% Adj GS, 15% TS%, 8% stocks, 7% Team REB%) + 36% Impact (copies composite Peak Score criteria: Box GS + volume rTS% + 0.12·Net + winning-with-less bonus + stocks + Team REB%) + 22% Sustained Peak (55% best 5g + 45% best 10g composite Peak Score), re-standardized and scaled to 75 + 10·z. Player-level excludeRecord flags (such as withheld losses) are respected in Win% while keeping all other stats."})})
+    a.jsx(Pt,{title:"How 3-Day Power Rankings work",children:a.jsx(X,{children:"True Impact & Two-Way Efficiency model. Snapshots auto-generate every 3 days from BG Final (Day 6 · G1–G86), then Day 9, 12, 15, ... through the latest day (Latest). Consolidated aliases via Ut(name); eligibility minGP = 20 once a snapshot reaches 120+ games (else max(5, floor(gameCount × 0.18))). Uses 85% Post-Goat (id ≥ 87) / 15% BG (id < 87) era weighting (BG Final uses BG only) and an 80/20 recency blend (80% equal + 20% exponential decay, 45-game half-life). Each snapshot fits a 5v5 ridge-regularized Game RAPM (λ = 2,200 possessions, AI pooled by lineup slot) weighted by avgPoss × eraWeight × recencyWeight to compute tmRapm (4 teammates) and oppRapm (5 opponents). Four peer z-scored pillars scaled to 75 + 10·z: 40% Two-Way Production & Efficiency [0.25·z(PTS) + 0.28·z(tsAdded) + 0.17·z(AST − 1.5·TOV) + 0.30·z(1.35·STL + 1.15·BLK + 0.35·REB + 0.45·(teamRebPct − 50) − 0.35·PF)] + 35% True On-Court Impact [0.50·z(RAPM) + 0.35·z(adjNet) + 0.15·z(Win%), where adjNet = net − 0.55·tmRapm + 0.45·oppRapm] + 15% Sustained Prime [50/50 blend of best consecutive 10g and 20g rolling averages of 2K Value: 0.55·PTS + 1.35·tsAdded + 0.85·AST − 1.35·TOV + 1.25·STL + 1.05·BLK + 0.45·REB + 0.25·(teamRebPct − 50) + 0.22·adjNet] + 10% Durability [z(GP / (GP + 35))]. Player-level excludeRecord flags are respected in Win% while keeping all other stats."})})
   ]});
 }
 
