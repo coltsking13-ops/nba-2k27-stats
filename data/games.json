@@ -83094,7 +83094,7 @@
             "fg3m": 1,
             "fg3a": 1,
             "ftm": 0,
-            "fta": null
+            "fta": 0
           },
           {
             "name": "Lucky",
@@ -83115,7 +83115,7 @@
             "fg3m": 3,
             "fg3a": 5,
             "ftm": 0,
-            "fta": null
+            "fta": 0
           },
           {
             "name": "DMV",
@@ -83136,7 +83136,7 @@
             "fg3m": 0,
             "fg3a": 1,
             "ftm": 0,
-            "fta": null
+            "fta": 0
           },
           {
             "name": "Bryce",
@@ -83214,7 +83214,7 @@
           "fta": null
         }
       ],
-      "note": "December 24 upload (Day 42). FTM/FTA cropped on right edge (FTM deduced from PTS-2*FGM-3PM; FTA null where cropped). Team 1 player lines sum to 55 PTS / 22-40 FG / 7-13 3P / 21 REB / 13 AST / 5 PF vs 70 PTS / 28-52 FG / 8-16 3P / 26 REB / 18 AST / 10 PF recorded totals (15 PTS / 5 PF missing \u2014 likely a fouled-out/replaced player)."
+      "note": "December 24 upload (Day 42). Team 1 FTA cropped on right edge (FTM visible before slash; FTA null on Team 1). Team 2 FTM/FTA visible (0/0, 0/0, 0/0, 2/2, 2/2). Team 2 player lines sum to 55 PTS / 22-40 FG / 7-13 3P / 21 REB / 13 AST / 5 PF vs 70 PTS / 28-52 FG / 8-16 3P / 26 REB / 18 AST / 10 PF recorded totals (15 PTS / 5 PF missing \u2014 likely a fouled-out/replaced player)."
     },
     {
       "id": 356,
@@ -83234,6 +83234,7 @@
       "elapsed": 913.0,
       "factor": 1.5772179627601315,
       "status": "in_progress",
+      "excludeRecord": true,
       "quarters": [
         [
           17,
@@ -83496,7 +83497,7 @@
           "fta": 2
         }
       ],
-      "note": "December 24 upload (Day 42). Mid-Q3 snapshot."
+      "note": "December 24 upload (Day 42). Mid-Q3 snapshot (45-47 at 2:47 Q3) — inconclusive result; excluded from W-L records (excludeRecord: true)."
     },
     {
       "id": 357,
@@ -94496,7 +94497,7 @@
       "matchedExistingGames": [],
       "importDay": 42,
       "newestDay": 42,
-      "method": "Eight distinct box scores appended as Day 42 (G352 Q4 0:05.0 58-75, G353 Q3 5:16 23-43, G354 Q4 0:00.1 64-60, G355 Q4 0:01.8 76-70 with cropped FTA & missing replaced player noted, G356 Q3 2:47 45-47, G357 Q3 0:00 46-70, G358 Q4 2:21 77-55, G359 Q2 4:53 29-19). Six-minute quarters assumed."
+      "method": "Eight distinct box scores appended as Day 42 (G352 Q4 0:05.0 58-75, G353 Q3 5:16 23-43, G354 Q4 0:00.1 64-60, G355 Q4 0:01.8 76-70 with cropped FTA & missing replaced player noted, G356 Q3 2:47 45-47 (inconclusive, excludeRecord: true), G357 Q3 0:00 46-70, G358 Q4 2:21 77-55, G359 Q2 4:53 29-19). Six-minute quarters assumed."
     }
   ],
   "pendingScreenshots": [],
