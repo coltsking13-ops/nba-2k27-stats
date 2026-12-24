@@ -61,3 +61,5 @@
 .peak-pos-meta strong{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .peak-pos-meta small{font-family:var(--mono);font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .peak-pos-empty{font-size:.74rem;color:var(--muted)}
+
+.lobby-toggle:has(input:checked){border-color:var(--gold);color:var(--gold)}.comp-toggle:has(input:checked){border-color:var(--blue);color:var(--blue)}.comp-toggle input:checked{accent-color:var(--blue)}
